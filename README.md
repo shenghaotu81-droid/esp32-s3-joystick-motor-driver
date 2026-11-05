@@ -5,6 +5,9 @@
 ![卡丁车控制板](Doc/Driver.png)  
 ![ESP32-S3-N8R2](Doc/ESP32S3.jpg)
 
+下图为小车内部等效电路图
+![等效电路图](Doc/circuit.png)  
+
 上电后先把两路 PWM 锁在中位，再启动 USB Host，最后以 Station 模式连接 WiFi。连上并拿到 IP 后，在 UDP `3333` 端口接收遥控指令。USB 手柄与 UDP 写的是同一组 PWM，后到的指令生效。
 
 ## 硬件连接
@@ -59,7 +62,7 @@ s.sendto(b"A1600B1485", ("<板子IP>", 3333))
 print(s.recvfrom(64))
 s.sendto(b"STOP", ("<板子IP>", 3333))
 ```
-![PythonApp]("Doc/wifi controller.jpg")
+![PythonApp](Doc/wificontroller.jpg)
 ## 编译与烧录
 
 在已导出 ESP-IDF 环境的终端中，于本目录执行：
