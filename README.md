@@ -59,7 +59,7 @@ s.sendto(b"A1600B1485", ("<板子IP>", 3333))
 print(s.recvfrom(64))
 s.sendto(b"STOP", ("<板子IP>", 3333))
 ```
-
+![PythonApp]("Doc/wifi controller.jpg")
 ## 编译与烧录
 
 在已导出 ESP-IDF 环境的终端中，于本目录执行：
