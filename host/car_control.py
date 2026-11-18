@@ -233,7 +233,7 @@ class App(tk.Tk):
 
         ttk.Label(
             idle_box,
-            text="调稳后把数值写回 main/servo_pwm.h 的 SERVO_PWM_A/B_IDLE_US。",
+            text="中值只用于把 A/B 脉宽换算成 UART 指令，保存在板子内存里，重启后恢复默认。点保存本地写入 idle_config.json。",
             wraplength=420,
         ).pack(anchor=tk.W, padx=8, pady=(0, 6))
 

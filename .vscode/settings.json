@@ -22,7 +22,7 @@
   "idf.openOcdConfigs": [
     "board/esp32s3-bridge.cfg"
   ],
-  "idf.port": "COM27",
+  "idf.port": "COM11",
   "idf.currentSetup": "D:\\ESP32\\.espressif\\v6.0.1\\esp-idf",
   "idf.customExtraVars": {
     "IDF_TARGET": "esp32s3"

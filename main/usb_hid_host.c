@@ -16,7 +16,7 @@
 #include "usb/hid_host.h"
 #include "usb/usb_host.h"
 
-#include "servo_pwm.h"
+#include "foc_uart.h"
 #include "usb_xinput_host.h"
 
 static const char *TAG = "usb_hid";
@@ -318,7 +318,7 @@ static void decode_boot_keyboard_report(const uint8_t *data, size_t len, usb_hid
     }
 }
 
-/* 把任意 logical 范围缩放到 int16 全量程，供 stick_to_pulse 使用。 */
+/* 把任意 logical 范围缩放到 int16 全量程，供 stick_to_foc 使用。 */
 static int16_t scale_axis_to_i16(int32_t raw, int32_t lmin, int32_t lmax)
 {
     if (lmax <= lmin) {
@@ -433,53 +433,46 @@ static void log_wchar_ascii(const char *label, const wchar_t *text)
     }
 }
 
-/* int16 摇杆 → 脉宽。+axis→pos_us，-axis→neg_us。全程用有符号运算，避免 neg_us<idle 时 uint 回绕。 */
-static uint32_t stick_to_pulse(int16_t axis, uint32_t idle, uint32_t neg_us, uint32_t pos_us)
+/* int16 摇杆 → FOC ±1000。正方向为正，负方向为负，死区内为 0。 */
+static int16_t stick_to_foc(int16_t axis)
 {
     const int32_t v = (int32_t)axis;
     const int32_t dz = STICK_DEADZONE;
     if (v > -dz && v < dz) {
-        return idle;
+        return 0;
     }
 
     float t;
-    float target;
+    int sign;
     if (v > 0) {
         t = (float)(v - dz) / (float)(32767 - dz);
-        target = (float)pos_us;
+        sign = 1;
     } else {
         t = (float)(-v - dz) / (float)(32768 - dz);
-        target = (float)neg_us;
+        sign = -1;
     }
     if (t > 1.0f) {
         t = 1.0f;
     }
-    const float pulse = (float)idle + t * (target - (float)idle);
-    if (pulse <= 0.0f) {
-        return 0;
+    int32_t mag = (int32_t)(t * (float)FOC_VALUE_LIMIT + 0.5f);
+    if (mag > FOC_VALUE_LIMIT) {
+        mag = FOC_VALUE_LIMIT;
     }
-    return (uint32_t)(pulse + 0.5f);
+    return (int16_t)(sign * (int)mag);
 }
 
-/* 本工程舵机映射：+Y 前进、−Y 后退、+X 右转、−X 左转。 */
-static void apply_servo_from_state(const usb_hid_gamepad_state_t *state)
+/* +Y 前进、−Y 后退、+X 右转、−X 左转。 */
+static void apply_foc_from_state(const usb_hid_gamepad_state_t *state)
 {
     /* B / Start 急停 */
     if ((state->buttons & (1u << 1)) || (state->buttons & (1u << 7))) {
-        servo_pwm_apply(SERVO_CTRL_STOP);
+        foc_uart_stop();
         return;
     }
 
-    uint32_t a_us = stick_to_pulse(state->y,
-                                   servo_pwm_get_idle_us(SERVO_CH_A),
-                                   SERVO_PWM_A_BACKWARD_US,
-                                   SERVO_PWM_A_FORWARD_US);
-    uint32_t b_us = stick_to_pulse(state->x,
-                                   servo_pwm_get_idle_us(SERVO_CH_B),
-                                   SERVO_PWM_B_LEFT_US,
-                                   SERVO_PWM_B_RIGHT_US);
-    servo_pwm_set_pulse_us(SERVO_CH_A, a_us);
-    servo_pwm_set_pulse_us(SERVO_CH_B, b_us);
+    const int16_t speed = stick_to_foc(state->y);
+    const int16_t steer = stick_to_foc(state->x);
+    foc_uart_send(steer, speed);
 }
 
 void usb_hid_host_publish_state(const usb_hid_gamepad_state_t *state)
@@ -493,7 +486,7 @@ void usb_hid_host_publish_state(const usb_hid_gamepad_state_t *state)
     xSemaphoreGive(s_state_lock);
 
     if (!state->connected) {
-        servo_pwm_apply(SERVO_CTRL_STOP);
+        foc_uart_stop();
         init_last_logged();
         return;
     }
@@ -509,7 +502,7 @@ void usb_hid_host_publish_state(const usb_hid_gamepad_state_t *state)
         abs(state->ry - s_last_logged.ry) > 4 ||
         abs(state->rz - s_last_logged.rz) > 4;
 
-    apply_servo_from_state(state);
+    apply_foc_from_state(state);
 
     if (!button_changed && !keyboard_changed && !analog_changed) {
         return;
@@ -578,7 +571,7 @@ static void hid_host_interface_callback(hid_host_device_handle_t hid_device_hand
         init_last_logged();
         s_field_count = 0;
         s_raw_log_left = 0;
-        servo_pwm_apply(SERVO_CTRL_STOP);
+        foc_uart_stop();
         break;
     case HID_HOST_INTERFACE_EVENT_TRANSFER_ERROR:
         ESP_LOGW(TAG, "HID transfer error (%s)", hid_proto_name(dev_params.proto));

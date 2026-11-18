@@ -32,7 +32,7 @@ typedef struct {
 esp_err_t usb_hid_host_start(void);
 bool usb_hid_host_get_state(usb_hid_gamepad_state_t *out);
 
-/** HID / XInput 解码后统一发布状态（并映射到舵机）。 */
+/** HID / XInput 解码后统一发布状态（并映射成 FOC UART 指令）。 */
 void usb_hid_host_publish_state(const usb_hid_gamepad_state_t *state);
 
 #ifdef __cplusplus
